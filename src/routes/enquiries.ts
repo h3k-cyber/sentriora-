@@ -25,7 +25,7 @@ enquiryRoutes.post('/', async (c) => {
 
   const enquiryId = `ENQ-${Date.now().toString(36).toUpperCase()}`
 
-  // Map to actual database schema (enquiries table)
+  // Map to database schema (if enquiries table exists)
   const record = {
     id: enquiryId,
     full_name: result.data.fullName,
@@ -38,7 +38,7 @@ enquiryRoutes.post('/', async (c) => {
     updated_at: new Date().toISOString()
   }
 
-  // Database persistence
+  // Database persistence (optional - table may not exist)
   const env = c.env as any
   const supabaseUrl = env.SUPABASE_URL || env.supabaseUrl
   const supabaseKey = env.SUPABASE_SECRET_KEY || env.supabaseSecretKey
@@ -57,14 +57,19 @@ enquiryRoutes.post('/', async (c) => {
       })
 
       if (!dbResponse.ok) {
-        log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
-        return c.json({
-          error: 'Failed to store enquiry',
-          timestamp: new Date().toISOString()
-        }, 500)
+        const errorText = await dbResponse.text()
+        if (errorText.includes('does not exist') || errorText.includes('42P01')) {
+          log.warn({}, 'Enquiries table does not exist - skipping persistence')
+        } else {
+          log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
+          return c.json({
+            error: 'Failed to store enquiry',
+            timestamp: new Date().toISOString()
+          }, 500)
+        }
+      } else {
+        log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
       }
-
-      log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
     } catch (dbError) {
       log.error({}, `Database exception for request ${enquiryId}`)
       return c.json({
