@@ -4,7 +4,7 @@ import { createLogger } from '../utils/logger'
 
 export const enquiryRoutes = new Hono<{ Bindings: any }>()
 
-// Validation schema for general enquiries
+// Validation schema matching exactly what frontend sends
 const createEnquirySchema = z.object({
   contactType: z.enum(['general', 'enterprise', 'partnership', 'media', 'careers']),
   fullName: z.string().min(1).max(100),
@@ -20,12 +20,17 @@ enquiryRoutes.post('/', async (c) => {
 
   const result = createEnquirySchema.safeParse(body)
   if (!result.success) {
-    return c.json({ error: 'Validation failed', details: result.error.errors }, 400)
+    // Detailed validation errors for debugging
+    const errors = result.error.errors.map(e => ({
+      path: e.path.join('.'),
+      message: e.message
+    }))
+    log.error({}, `Validation failed: ${JSON.stringify(errors)}`)
+    return c.json({ error: 'Validation failed', details: errors }, 400)
   }
 
   const enquiryId = `ENQ-${Date.now().toString(36).toUpperCase()}`
 
-  // Map to database schema (if enquiries table exists)
   const record = {
     id: enquiryId,
     full_name: result.data.fullName,
@@ -58,24 +63,18 @@ enquiryRoutes.post('/', async (c) => {
 
       if (!dbResponse.ok) {
         const errorText = await dbResponse.text()
-        if (errorText.includes('does not exist') || errorText.includes('42P01')) {
-          log.warn({}, 'Enquiries table does not exist - skipping persistence')
+        if (errorText.includes('does not exist')) {
+          log.warn({}, `Enquiries table does not exist - skipping persistence`)
         } else {
-          log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
-          return c.json({
-            error: 'Failed to store enquiry',
-            timestamp: new Date().toISOString()
-          }, 500)
+          log.error({}, `Database persistence FAILED: Status ${dbResponse.status} - ${errorText}`)
+          return c.json({ error: 'Failed to store enquiry', timestamp: new Date().toISOString() }, 500)
         }
       } else {
         log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
       }
     } catch (dbError) {
-      log.error({}, `Database exception for request ${enquiryId}`)
-      return c.json({
-        error: 'Database error',
-        timestamp: new Date().toISOString()
-      }, 500)
+      log.error({}, `Database exception for enquiry ${enquiryId}`)
+      return c.json({ error: 'Database error', timestamp: new Date().toISOString() }, 500)
     }
   } else {
     log.warn({}, 'Supabase credentials not configured - skipping database persistence')

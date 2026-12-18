@@ -4,7 +4,7 @@ import { createLogger } from '../utils/logger'
 
 export const requestAccessRoutes = new Hono<{ Bindings: any }>()
 
-// Validation schema matching frontend
+// Validation schema matching exactly what frontend sends
 const requestAccessSchema = z.object({
   fullName: z.string().min(1).max(100),
   email: z.string().email(),
@@ -22,20 +22,23 @@ requestAccessRoutes.post('/', async (c) => {
 
   const result = requestAccessSchema.safeParse(body)
   if (!result.success) {
-    return c.json({ error: 'Validation failed', details: result.error.errors }, 400)
+    // Detailed validation errors for debugging
+    const errors = result.error.errors.map(e => ({
+      path: e.path.join('.'),
+      message: e.message
+    }))
+    log.error({}, `Validation failed: ${JSON.stringify(errors)}`)
+    return c.json({ error: 'Validation failed', details: errors }, 400)
   }
 
-  const requestId = `REQ-${Date.now().toString(36).toUpperCase()}`
-
-  // Map to actual database schema (beta_requests table)
   const record = {
-    id: requestId,
+    id: `REQ-${Date.now().toString(36).toUpperCase()}`,
     full_name: result.data.fullName,
     email: result.data.email,
-    organization: result.data.company,  // maps to company
+    organization: result.data.company,
     role: result.data.role,
-    reason: result.data.description,    // maps to description
-    status: 'pending',                  // correct enum value
+    reason: result.data.description,
+    status: 'pending',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   }
@@ -59,27 +62,22 @@ requestAccessRoutes.post('/', async (c) => {
       })
 
       if (!dbResponse.ok) {
-        log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
-        return c.json({
-          error: 'Failed to store request',
-          timestamp: new Date().toISOString()
-        }, 500)
+        const errorBody = await dbResponse.text()
+        log.error({}, `Database persistence FAILED: Status ${dbResponse.status} - ${errorBody}`)
+        return c.json({ error: 'Failed to store request', timestamp: new Date().toISOString() }, 500)
       }
 
-      log.info({ requestId, email: result.data.email }, 'Beta access request persisted to database')
+      log.info({ requestId: record.id, email: result.data.email }, 'Beta access request persisted to database')
     } catch (dbError) {
-      log.error({}, `Database exception for request ${requestId}`)
-      return c.json({
-        error: 'Database error',
-        timestamp: new Date().toISOString()
-      }, 500)
+      log.error({}, `Database exception for request ${record.id}`)
+      return c.json({ error: 'Database error', timestamp: new Date().toISOString() }, 500)
     }
   } else {
     log.warn({}, 'Supabase credentials not configured - skipping database persistence')
   }
 
   return c.json({
-    id: requestId,
+    id: record.id,
     status: 'pending_review',
     createdAt: new Date().toISOString()
   }, 201)
