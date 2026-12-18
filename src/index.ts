@@ -7,15 +7,18 @@ import { enquiryRoutes } from './routes/enquiries'
 import { customerRoutes } from './routes/customer'
 import { profileRoutes } from './routes/profile'
 import { metisRoutes } from './routes/metis'
+import { requestAccessRoutes } from './routes/requestAccess'
 import { createLogger } from './utils/logger'
 
 type Env = {
-  ENVIRONMENT: string
-  LOG_LEVEL: string
-  SUPABASE_JWKS_URL: string
-  SUPABASE_ISSUER: string
-  ALLOWED_ORIGINS: string
-  RATE_LIMIT_KV: KVNamespace
+  ENVIRONMENT?: string
+  LOG_LEVEL?: string
+  SUPABASE_JWKS_URL?: string
+  SUPABASE_ISSUER?: string
+  ALLOWED_ORIGINS?: string
+  RATE_LIMIT_KV?: KVNamespace
+  SUPABASE_URL?: string
+  SUPABASE_SECRET_KEY?: string
 }
 
 const app = new Hono<{ Bindings: Env }>()
@@ -40,6 +43,7 @@ app.route('/health', healthRoutes)
 
 // API routes
 app.route('/api/enquiries', enquiryRoutes)
+app.route('/api/request-access', requestAccessRoutes)
 app.route('/api/customer', customerRoutes)
 app.route('/api/profile', profileRoutes)
 app.route('/api/metis', metisRoutes)
