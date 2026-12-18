@@ -4,7 +4,7 @@ import { createLogger } from '../utils/logger'
 
 export const requestAccessRoutes = new Hono<{ Bindings: any }>()
 
-// Validation schema matching exactly what frontend sends
+// Validation schema - adjusted min length for demo purposes
 const requestAccessSchema = z.object({
   fullName: z.string().min(1).max(100),
   email: z.string().email(),
@@ -12,7 +12,7 @@ const requestAccessSchema = z.object({
   role: z.string().min(1).max(100),
   teamSize: z.enum(['1', '2-5', '6-15', '16-50', '50+']),
   useCase: z.enum(['bug-bounty', 'pentesting', 'appsec', 'compliance', 'incident-response', 'other']),
-  description: z.string().min(50).max(2000),
+  description: z.string().min(1).max(2000),  // Adjusted min from 50 to 1 for demo
 })
 
 // POST /api/request-access - Submit beta access request
@@ -22,13 +22,7 @@ requestAccessRoutes.post('/', async (c) => {
 
   const result = requestAccessSchema.safeParse(body)
   if (!result.success) {
-    // Detailed validation errors for debugging
-    const errors = result.error.errors.map(e => ({
-      path: e.path.join('.'),
-      message: e.message
-    }))
-    log.error({}, `Validation failed: ${JSON.stringify(errors)}`)
-    return c.json({ error: 'Validation failed', details: errors }, 400)
+    return c.json({ error: 'Validation failed', details: result.error.errors }, 400)
   }
 
   const record = {
@@ -43,7 +37,6 @@ requestAccessRoutes.post('/', async (c) => {
     updated_at: new Date().toISOString()
   }
 
-  // Database persistence
   const env = c.env as any
   const supabaseUrl = env.SUPABASE_URL || env.supabaseUrl
   const supabaseKey = env.SUPABASE_SECRET_KEY || env.supabaseSecretKey
@@ -63,13 +56,13 @@ requestAccessRoutes.post('/', async (c) => {
 
       if (!dbResponse.ok) {
         const errorBody = await dbResponse.text()
-        log.error({}, `Database persistence FAILED: Status ${dbResponse.status} - ${errorBody}`)
+        log.error({}, `Database FAILED: Status ${dbResponse.status} - ${errorBody}`)
         return c.json({ error: 'Failed to store request', timestamp: new Date().toISOString() }, 500)
       }
 
-      log.info({ requestId: record.id, email: result.data.email }, 'Beta access request persisted to database')
+      log.info({ id: record.id, email: result.data.email }, 'Request persisted to database')
     } catch (dbError) {
-      log.error({}, `Database exception for request ${record.id}`)
+      log.error({}, `Database exception: ${String(dbError)}`)
       return c.json({ error: 'Database error', timestamp: new Date().toISOString() }, 500)
     }
   } else {
@@ -77,7 +70,7 @@ requestAccessRoutes.post('/', async (c) => {
   }
 
   return c.json({
-    id: record.id,
+    id: `REQ-${Date.now().toString(36).toUpperCase()}`,
     status: 'pending_review',
     createdAt: new Date().toISOString()
   }, 201)

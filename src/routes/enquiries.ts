@@ -10,7 +10,7 @@ const createEnquirySchema = z.object({
   fullName: z.string().min(1).max(100),
   email: z.string().email(),
   company: z.string().max(100).optional(),
-  message: z.string().min(20).max(5000),
+  message: z.string().min(1).max(5000),
 })
 
 // POST /api/enquiries - Create new enquiry (public)
