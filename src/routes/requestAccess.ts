@@ -27,10 +27,15 @@ requestAccessRoutes.post('/', async (c) => {
 
   const requestId = `REQ-${Date.now().toString(36).toUpperCase()}`
 
+  // Map to actual database schema (beta_requests table)
   const record = {
     id: requestId,
-    ...result.data,
-    status: 'pending_review',
+    full_name: result.data.fullName,
+    email: result.data.email,
+    organization: result.data.company,  // maps to company
+    role: result.data.role,
+    reason: result.data.description,    // maps to description
+    status: 'pending',                  // correct enum value
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   }
@@ -55,7 +60,6 @@ requestAccessRoutes.post('/', async (c) => {
 
       if (!dbResponse.ok) {
         log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
-        // CRITICAL: Do NOT return success if database failed
         return c.json({
           error: 'Failed to store request',
           timestamp: new Date().toISOString()
@@ -64,9 +68,7 @@ requestAccessRoutes.post('/', async (c) => {
 
       log.info({ requestId, email: result.data.email }, 'Beta access request persisted to database')
     } catch (dbError) {
-      // Don't log sensitive data, just the fact that it failed
       log.error({}, `Database exception for request ${requestId}`)
-      // CRITICAL: Do NOT return success if database failed
       return c.json({
         error: 'Database error',
         timestamp: new Date().toISOString()

@@ -25,16 +25,20 @@ enquiryRoutes.post('/', async (c) => {
 
   const enquiryId = `ENQ-${Date.now().toString(36).toUpperCase()}`
 
+  // Map to actual database schema (enquiries table)
   const record = {
     id: enquiryId,
-    ...result.data,
+    full_name: result.data.fullName,
+    email: result.data.email,
+    organization: result.data.company,
+    reason: result.data.message,
     status: 'open',
     priority: result.data.contactType === 'enterprise' ? 'high' : 'medium',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   }
 
-  // Database persistence (optional - requires SUPABASE credentials)
+  // Database persistence
   const env = c.env as any
   const supabaseUrl = env.SUPABASE_URL || env.supabaseUrl
   const supabaseKey = env.SUPABASE_SECRET_KEY || env.supabaseSecretKey
@@ -54,7 +58,6 @@ enquiryRoutes.post('/', async (c) => {
 
       if (!dbResponse.ok) {
         log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
-        // CRITICAL: Do NOT return success if database failed
         return c.json({
           error: 'Failed to store enquiry',
           timestamp: new Date().toISOString()
@@ -63,9 +66,7 @@ enquiryRoutes.post('/', async (c) => {
 
       log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
     } catch (dbError) {
-      // Don't log sensitive data, just the fact that it failed
       log.error({}, `Database exception for request ${enquiryId}`)
-      // CRITICAL: Do NOT return success if database failed
       return c.json({
         error: 'Database error',
         timestamp: new Date().toISOString()
