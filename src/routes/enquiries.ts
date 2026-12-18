@@ -46,19 +46,30 @@ enquiryRoutes.post('/', async (c) => {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${supabaseKey}`,
-          'apikey': supabaseKey
+          'apikey': supabaseKey,
+          'Prefer': 'return=representation'
         },
         body: JSON.stringify(record)
       })
 
       if (!dbResponse.ok) {
-        const error = await dbResponse.json()
-        log.error({}, `Database persistence failed: ${JSON.stringify(error)}`)
-      } else {
-        log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
+        log.error({}, `Database persistence FAILED: Status ${dbResponse.status}`)
+        // CRITICAL: Do NOT return success if database failed
+        return c.json({
+          error: 'Failed to store enquiry',
+          timestamp: new Date().toISOString()
+        }, 500)
       }
+
+      log.info({ enquiryId, email: result.data.email }, 'Enquiry persisted to database')
     } catch (dbError) {
-      log.error({}, `Database exception: ${String(dbError)}`)
+      // Don't log sensitive data, just the fact that it failed
+      log.error({}, `Database exception for request ${enquiryId}`)
+      // CRITICAL: Do NOT return success if database failed
+      return c.json({
+        error: 'Database error',
+        timestamp: new Date().toISOString()
+      }, 500)
     }
   } else {
     log.warn({}, 'Supabase credentials not configured - skipping database persistence')
