@@ -89,6 +89,6 @@ export const schemas = {
     role: z.string().min(1).max(100),
     teamSize: z.enum(['1', '2-5', '6-15', '16-50', '50+']),
     useCase: z.enum(['bug-bounty', 'pentesting', 'appsec', 'compliance', 'incident-response', 'other']),
-    description: z.string().min(50).max(2000),
+    description: z.string().min(1).max(2000),
   }),
 }
